@@ -14,7 +14,7 @@ builder.Services.AddSession(options =>
     options.Cookie.Name = "SimpleAuctions.Session";
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
-    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
         ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     options.IdleTimeout = TimeSpan.FromMinutes(30);
@@ -22,6 +22,7 @@ builder.Services.AddSession(options =>
 builder.Services.AddProblemDetails();
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseRouting();
 app.UseSession();
 app.MapGet("/", () => Results.Ok(new { message = "Simple Auctions API" }));
 app.MapUserEndpoints();
@@ -29,3 +30,6 @@ app.MapAuthEndpoints();
 app.MapAuctionEndpoints();
 app.MapBidEndpoints();
 app.Run();
+
+// Make the class available for endpoint testing when using top-level statements.
+public partial class Program { }
