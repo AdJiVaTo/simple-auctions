@@ -27,7 +27,7 @@ public class BidRepository(IConfiguration configuration)
         return bids;
     }
 
-    public async Task<Bid?> Create(int auctionId, decimal amount, int buyerId)
+    public async Task<(Bid? Bid, string? Error, bool Found)> Create(int auctionId, decimal amount, int buyerId)
     {
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
@@ -36,12 +36,12 @@ public class BidRepository(IConfiguration configuration)
         {
             command.Parameters.AddWithValue("@id", auctionId);
             if (await command.ExecuteScalarAsync() is null)
-                return (Bid?)null;
+                return (null, "Auction not found.", false);
         }
 
         string? error = BidRules.Validate(amount);
         if (error is not null)
-            return (Bid?)null;
+            return (null, error, true);
 
         var now = DateTimeOffset.UtcNow;
         await using var insert = new MySqlCommand("""
@@ -54,6 +54,6 @@ public class BidRepository(IConfiguration configuration)
         insert.Parameters.AddWithValue("@auction", auctionId);
         await insert.ExecuteNonQueryAsync();
         var bid = new Bid(checked((int)insert.LastInsertedId), amount, now, buyerId, auctionId);
-        return bid;
+        return (bid, null, true);
     }
 }

@@ -24,12 +24,15 @@ public static class BidEndpoints
             if (buyerId is null)
                 return Results.Unauthorized();
 
-            var bid = await repository.Create(id, data.Amount, buyerId.Value);
+            var result = await repository.Create(id, data.Amount, buyerId.Value);
 
-            if (bid is null)
+            if (!result.Found)
                 return Results.NotFound();
 
-            return Results.Created($"/api/auctions/{id}/bids", bid);
+            if (result.Error is not null)
+                return Results.BadRequest(new { message = result.Error });
+
+            return Results.Created($"/api/auctions/{id}/bids", result.Bid);
         });
     }
 }
