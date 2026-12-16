@@ -26,3 +26,19 @@ CREATE TABLE IF NOT EXISTS bids (
     FOREIGN KEY (auction_id) REFERENCES auctions(id),
     INDEX auction_amount (auction_id, amount)
 ) ENGINE=InnoDB;
+
+-- Lägger till beskrivning, kategori, startpris och starttid
+-- så att databasen kan spara alla obligatoriska auktionsuppgifter.
+-- Tabellen saknade tidigare beskrivning, kategori, startpris och starttid.
+-- Fälten läggs till för att vi ska ha möjlighet att spara alla obligatoriska auktionsuppgifter , enligt kraven i Requirements.md
+CREATE TABLE IF NOT EXISTS auctions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL,
+    category VARCHAR(100) NOT NULL,
+    starting_price DECIMAL(12,2) NOT NULL,
+    start_time DATETIME(6) NOT NULL COMMENT 'UTC',
+    end_time DATETIME(6) NOT NULL COMMENT 'UTC',
+    seller_id INT NOT NULL,
+    FOREIGN KEY (seller_id) REFERENCES users(id)
+) ENGINE=InnoDB;
