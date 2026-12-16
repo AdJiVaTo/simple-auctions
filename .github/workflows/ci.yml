@@ -115,8 +115,12 @@ jobs:
     services:
       mysql:
         image: mysql:8.4
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
         env:
+
           MYSQL_ROOT_PASSWORD: testpassword
           MYSQL_DATABASE: user05_test
           MYSQL_USER: user05
@@ -178,6 +182,11 @@ jobs:
     services:
       mysql:
         image: mysql:8.4
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+        
 
         env:
           MYSQL_ROOT_PASSWORD: testpassword
