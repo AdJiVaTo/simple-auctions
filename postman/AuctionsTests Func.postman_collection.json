@@ -90,7 +90,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"endTime\": \"2030-01-01T12:00:00Z\"\r\n}",
+          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"description\": \"PlayStation 5 in good condition\",\r\n    \"category\": \"Electronics\",\r\n    \"startingPrice\": 100,\r\n    \"startTime\": \"2026-01-01T12:00:00Z\",\r\n    \"endTime\": \"2030-01-01T12:00:00Z\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -202,6 +202,13 @@
             "packages": {},
             "requests": {}
           }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "packages": {},
+            "type": "text/javascript"
+          }
         }
       ],
       "request": {
@@ -259,7 +266,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"endTime\": \"2030-01-01T12:00:00Z\"\r\n}",
+          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"description\": \"PlayStation 5 in good condition\",\r\n    \"category\": \"Electronics\",\r\n    \"startingPrice\": 100,\r\n    \"startTime\": \"2026-01-01T12:00:00Z\",\r\n    \"endTime\": \"2030-01-01T12:00:00Z\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -349,7 +356,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"endTime\": \"2020-01-01T12:00:00Z\"\r\n}",
+          "raw": "{\r\n    \"name\": \"PlayStation 5\",\r\n    \"description\": \"PlayStation 5 in good condition\",\r\n    \"category\": \"Electronics\",\r\n    \"startingPrice\": 100,\r\n    \"startTime\": \"2025-01-01T12:00:00Z\",\r\n\"endTime\": \"2025-01-02T12:00:00Z\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
