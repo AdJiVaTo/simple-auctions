@@ -9,6 +9,7 @@ public class BidRepository(IConfiguration configuration)
     private readonly string connectionString = configuration.GetConnectionString("AuctionDatabase")
         ?? throw new InvalidOperationException("Missing ConnectionStrings:AuctionDatabase.");
 
+    // Hämtar alla bud för en auktion.
     public async Task<List<Bid>> GetByAuction(int auctionId)
     {
         await using var connection = new MySqlConnection(connectionString);
@@ -36,22 +37,23 @@ public class BidRepository(IConfiguration configuration)
         return bids;
     }
 
+    // Kontrollerar samtliga budregler innan budet sparas.
     public async Task<(Bid? Bid, string? Error, bool Found)> Create(
         int auctionId, decimal amount, int buyerId)
     {
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
 
-        string? error = BidRules.Validate(amount);
-        if (error is not null)
-            return (null, error, true);
-
         int sellerId;
-        DateTime endTime;
+        decimal startingPrice;
+        DateTimeOffset startTime;
+        DateTimeOffset endTime;
 
-        await using (var command = new MySqlCommand(
-            "SELECT seller_id, end_time FROM auctions WHERE id = @id;",
-            connection))
+        // Hämtar uppgifterna som behövs för att kontrollera budet.
+        await using (var command = new MySqlCommand("""
+            SELECT seller_id, starting_price, start_time, end_time
+            FROM auctions WHERE id = @id;
+            """, connection))
         {
             command.Parameters.AddWithValue("@id", auctionId);
 
@@ -61,21 +63,42 @@ public class BidRepository(IConfiguration configuration)
                 return (null, "Auction not found.", false);
 
             sellerId = reader.GetInt32("seller_id");
-            endTime = DateTime.SpecifyKind(reader.GetDateTime("end_time"), DateTimeKind.Utc);
+            startingPrice = reader.GetDecimal("starting_price");
+
+            startTime = new DateTimeOffset(
+                DateTime.SpecifyKind(reader.GetDateTime("start_time"), DateTimeKind.Utc));
+
+            endTime = new DateTimeOffset(
+                DateTime.SpecifyKind(reader.GetDateTime("end_time"), DateTimeKind.Utc));
         }
 
+        // Kontrollerar att budbeloppet är giltigt.
+        string? error = BidRules.Validate(amount);
+
+        if (error is not null)
+            return (null, error, true);
+
+        // Ägaren får inte buda på sin egen auktion.
         if (sellerId == buyerId)
             return (null, "You cannot bid on your own auction.", true);
 
-        var auctionError = BidRules.ValidateAuctionOpen(
-            new DateTimeOffset(endTime),
-            DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
 
-        if (auctionError is not null)
-            return (null, auctionError, true);
+        // Kontrollerar att auktionen har börjat.
+        error = BidRules.ValidateStartTime(startTime, now);
+
+        if (error is not null)
+            return (null, error, true);
+
+        // Kontrollerar att auktionen inte har avslutats.
+        error = BidRules.ValidateAuctionOpen(endTime, now);
+
+        if (error is not null)
+            return (null, error, true);
 
         decimal? currentHighestBid = null;
 
+        // Hämtar det högsta befintliga budet.
         await using (var command = new MySqlCommand(
             "SELECT MAX(amount) FROM bids WHERE auction_id = @auction;",
             connection))
@@ -88,12 +111,21 @@ public class BidRepository(IConfiguration configuration)
                 currentHighestBid = Convert.ToDecimal(highestBid);
         }
 
-        var bidError = BidRules.ValidateHigherBid(amount, currentHighestBid);
-        if (bidError is not null)
-            return (null, bidError, true);
+        // Kontrollerar startpriset om inga tidigare bud finns.
+        if (currentHighestBid is null)
+        {
+            error = BidRules.ValidateFirstBid(amount, startingPrice);
+        }
+        else
+        {
+            // Nästa bud måste vara högre än det tidigare budet.
+            error = BidRules.ValidateHigherBid(amount, currentHighestBid);
+        }
 
-        var now = DateTimeOffset.UtcNow;
+        if (error is not null)
+            return (null, error, true);
 
+        // Sparar budet när alla kontroller har godkänts.
         await using var insert = new MySqlCommand("""
             INSERT INTO bids (amount, time, buyer_id, auction_id)
             VALUES (@amount, @time, @buyer, @auction);
