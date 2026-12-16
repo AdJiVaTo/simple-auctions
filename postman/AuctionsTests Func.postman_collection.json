@@ -216,7 +216,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n    \"email\": \"{{testEmail}}\",\r\n    \"password\": \"TestPassword123!\"\r\n}",
+          "raw": "{\r\n    \"email\": \"auctiontest@example.test\",\r\n    \"password\": \"TestPassword123!\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
