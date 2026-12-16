@@ -28,4 +28,8 @@ app.MapUserEndpoints();
 app.MapAuthEndpoints();
 app.MapAuctionEndpoints();
 app.MapBidEndpoints();
+
+// Kontrollerar att API:et är igång.
+app.MapGet("/health", () => Results.Ok("API is running")).AllowAnonymous();
+
 app.Run();
