@@ -1,4 +1,4 @@
-DROP DATABASE user05_test;
+DROP DATABASE IF EXISTS user05_test;
 CREATE DATABASE IF NOT EXISTS user05_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE user05_test;
 
@@ -8,9 +8,15 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(512) NOT NULL
 ) ENGINE=InnoDB;
 
+-- Lägger till de nya auktionsfälten så att testdatabasen
+-- har samma struktur som applikationens databas.
 CREATE TABLE IF NOT EXISTS auctions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL,
+    category VARCHAR(100) NOT NULL,
+    starting_price DECIMAL(12,2) NOT NULL,
+    start_time DATETIME(6) NOT NULL COMMENT 'UTC',
     end_time DATETIME(6) NOT NULL COMMENT 'UTC',
     seller_id INT NOT NULL,
     FOREIGN KEY (seller_id) REFERENCES users(id)

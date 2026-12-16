@@ -5,7 +5,7 @@ namespace SimpleAuctions.Tests;
 
 public class BidRulesTests
 {
-    private const string NotPositiveError = "Amount must be at least 1.";
+    private const string NotPositiveError = "Amount must be greater than zero.";
     private const string TooManyDecimalsError = "Amount must have at most two decimal places.";
     private const string BidNotHigherError = "Your bid must be higher than the current highest bid.";
     private const string AuctionEndedError = "Auction has ended.";
@@ -112,5 +112,46 @@ public class BidRulesTests
 
         // Assert
         Assert.Null(result);
+    }
+
+    // Testar att första budet uppfyller startpriset.
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    [InlineData(101, true)]
+    public void ValidateFirstBid_ShouldFollowStartingPrice(int amount, bool isValid)
+    {
+        // Arrange - Auktionen har ett startpris på 100 kr.
+        decimal startingPrice = 100;
+
+        // Act - Kontrollerar budet mot startpriset.
+        var result = BidRules.ValidateFirstBid(amount, startingPrice);
+
+        // Assert - Kontrollerar att resultatet är som förväntat.
+        if (isValid)
+            Assert.Null(result);
+        else
+            Assert.NotNull(result);
+    }
+
+    // Testar att bud inte får läggas innan auktionen börjar.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public void ValidateStartTime_ShouldFollowAuctionStart(int minutes, bool isValid)
+    {
+        // Arrange - Skapar starttiden och tiden för budet.
+        DateTimeOffset startTime = DateTimeOffset.UtcNow;
+        DateTimeOffset bidTime = startTime.AddMinutes(minutes);
+
+        // Act - Kontrollerar om auktionen har börjat.
+        var result = BidRules.ValidateStartTime(startTime, bidTime);
+
+        // Assert - Kontrollerar att resultatet är som förväntat.
+        if (isValid)
+            Assert.Null(result);
+        else
+            Assert.NotNull(result);
     }
 }
