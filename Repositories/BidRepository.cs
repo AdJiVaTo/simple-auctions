@@ -32,11 +32,19 @@ public class BidRepository(IConfiguration configuration)
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
         await using (var command = new MySqlCommand(
-            "SELECT id FROM auctions WHERE id = @id;", connection))
+            "SELECT seller_id FROM auctions WHERE id = @id;", connection))
         {
             command.Parameters.AddWithValue("@id", auctionId);
-            if (await command.ExecuteScalarAsync() is null)
-                return (null, "Auction not found.", false);
+
+            var sellerIdValue = await command.ExecuteScalarAsync();
+
+            if (sellerIdValue is null)
+            return (null, "Auction not found.", false);
+
+            int sellerId = Convert.ToInt32(sellerIdValue);
+
+            if (sellerId == buyerId)
+            return (null, "You cannot bid on your own auction.", true);
         }
 
         string? error = BidRules.Validate(amount);
