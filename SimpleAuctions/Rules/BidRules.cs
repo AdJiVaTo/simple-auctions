@@ -12,4 +12,27 @@ public static class BidRules
 
         return null;
     }
+
+    // Kontrollerar att första budet inte är lägre än startpriset.
+    public static string? ValidateFirstBid(decimal amount, decimal startingPrice)
+    {
+        if (amount < startingPrice)
+        {
+            return "First bid must be equal to or greater than the starting price.";
+        }
+
+        return null;
+    }
+
+    // Kontrollerar att auktionen har börjat innan ett bud läggs.
+    public static string? ValidateStartTime(
+        DateTimeOffset startTime, DateTimeOffset bidTime)
+    {
+        if (bidTime < startTime)
+        {
+            return "Auction has not started.";
+        }
+
+        return null;
+    }
 }

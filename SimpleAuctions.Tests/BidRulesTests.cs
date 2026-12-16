@@ -45,4 +45,45 @@ public class BidRulesTests
         // Assert
         Assert.Equal(TooManyDecimalsError, result);
     }
+
+    // Testar att första budet måste vara minst lika högt som startpriset.
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    [InlineData(101, true)]
+    public void ValidateFirstBid_ShouldFollowStartingPrice(int amount, bool isValid)
+    {
+        // Arrange - Auktionen har ett startpris på 100 kr.
+        decimal startingPrice = 100;
+
+        // Act - Kontrollerar budet mot startpriset.
+        var result = BidRules.ValidateFirstBid(amount, startingPrice);
+
+        // Assert - Kontrollerar om budet godkänns eller nekas.
+        if (isValid)
+            Assert.Null(result);
+        else
+            Assert.NotNull(result);
+    }
+
+    // Testar att bud inte får läggas innan auktionen börjar.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public void ValidateStartTime_ShouldFollowAuctionStart(int minutes, bool isValid)
+    {
+        // Arrange - Skapar en starttid och en tid för budet.
+        DateTimeOffset startTime = DateTimeOffset.UtcNow;
+        DateTimeOffset bidTime = startTime.AddMinutes(minutes);
+
+        // Act - Kontrollerar om auktionen har börjat.
+        var result = BidRules.ValidateStartTime(startTime, bidTime);
+
+        // Assert - Kontrollerar om budet godkänns eller nekas.
+        if (isValid)
+            Assert.Null(result);
+        else
+            Assert.NotNull(result);
+    }
 }

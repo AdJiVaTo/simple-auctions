@@ -186,9 +186,14 @@ public class AuthEndpointsTests : DatabaseTestBase
             });
         CreateUserDto auctionUserRegistration = new("student1@email.com", "TestPassword123!");
         LoginDto auctionUserLogin = new(auctionUserRegistration.Email, auctionUserRegistration.Password);
+        // Uppdaterad med de nya obligatoriska auktionsfälten.
         CreateAuctionDto createAuction = new(
-            "Full HD Blue Ray player, in good condition, 5 years old.",
-            DateTimeOffset.Now.AddDays(10));
+            "Blu-ray player",
+            "Full HD Blu-ray player in good condition",
+            "Electronics",
+            100m,
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(10));
 
         CreateUserDto bidUserRegistration = new("student2@email.com", "TestPassword456!");
         LoginDto bidUserLogin = new(bidUserRegistration.Email, bidUserRegistration.Password);
@@ -216,15 +221,25 @@ public class AuthEndpointsTests : DatabaseTestBase
         var createAuctionResponse = await client.PostAsJsonAsync("/api/auctions", createAuction);
         Assert.Equal(HttpStatusCode.Created, createAuctionResponse.StatusCode);
         JsonElement auctionBody = await createAuctionResponse.Content.ReadFromJsonAsync<JsonElement>();
+        // Läser auktionens uppgifter inklusive de nya fälten.
         Auction auction = new(
             auctionBody.GetProperty("id").Deserialize<int>(JsonSerializerOptions.Web),
             auctionBody.GetProperty("name").Deserialize<string>(JsonSerializerOptions.Web)!,
+            auctionBody.GetProperty("description").Deserialize<string>(JsonSerializerOptions.Web)!,
+            auctionBody.GetProperty("category").Deserialize<string>(JsonSerializerOptions.Web)!,
+            auctionBody.GetProperty("startingPrice").Deserialize<decimal>(JsonSerializerOptions.Web),
+            auctionBody.GetProperty("startTime").Deserialize<DateTimeOffset>(JsonSerializerOptions.Web),
             auctionBody.GetProperty("endTime").Deserialize<DateTimeOffset>(JsonSerializerOptions.Web),
             auctionBody.GetProperty("sellerId").Deserialize<int>(JsonSerializerOptions.Web)
         );
         Assert.Equal(createAuction.EndTime, auction.EndTime);
         Assert.Equal(createAuction.Name, auction.Name);
         Assert.Equal(auctionUser.Id, auction.SellerId);
+        // Kontrollerar att de nya auktionsuppgifterna stämmer.
+        Assert.Equal(createAuction.Description, auction.Description);
+        Assert.Equal(createAuction.Category, auction.Category);
+        Assert.Equal(createAuction.StartingPrice, auction.StartingPrice);
+        Assert.Equal(createAuction.StartTime, auction.StartTime);
 
         // 6. Log out
         using var logoutResponse = await client.DeleteAsync("/api/auth/login");
