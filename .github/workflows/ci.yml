@@ -102,6 +102,69 @@ jobs:
           path: ${{ runner.temp }}/unit.trx
           retention-days: 30
 
+  # ------------------------------------
+  # Integration Tests
+  # ----------------------------
+
+  integration-tests:
+    name: Integration Tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.4
+
+        env:
+          MYSQL_ROOT_PASSWORD: testpassword
+          MYSQL_DATABASE: user05_test
+          MYSQL_USER: user05
+          MYSQL_PASSWORD: testpassword
+
+        ports:
+          - 3306:3306
+
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Skapar tabellerna i den tillfälliga testdatabasen.
+      - name: Initialize test database
+        run: |
+          docker exec -i ${{ job.services.mysql.id }} \
+            mysql -u root -ptestpassword \
+            < "Database/user05_test script.sql"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Kör integrationstester mot testdatabasen.
+      - name: Run integration tests
+        env:
+          SIMPLE_AUCTION_TEST_CONNECTION_STRING: "Server=127.0.0.1;Port=3306;Database=user05_test;User=user05;Password=testpassword;"
+        run: |
+          dotnet test SimpleAuctions.IntegrationTests/SimpleAuctions.IntegrationTests.csproj \
+            --logger "trx;LogFileName=integration.trx" \
+            --results-directory "$RUNNER_TEMP"
+
+      # Sparar integrationstesternas resultat.
+      - name: Upload integration test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-integration-tests
+          path: ${{ runner.temp }}/integration.trx
+          retention-days: 30
+
   # -----------------------------------------------
   # API Tests
   # -----------------------------------------------
@@ -215,7 +278,7 @@ jobs:
 
   report:
     name: Report
-    needs: [security, build, unit-tests, api-tests]
+    needs: [security, build, unit-tests, integration-tests, api-tests]
     if: always()
     runs-on: ubuntu-latest
 
@@ -232,7 +295,7 @@ jobs:
   # --------------------------------
 
   deploy:
-    needs: [security, build, unit-tests, api-tests]
+    needs: [security, build, unit-tests, integration-tests, api-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy.yml
     secrets:
