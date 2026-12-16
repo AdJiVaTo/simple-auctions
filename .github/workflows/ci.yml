@@ -1,0 +1,303 @@
+name: .NET CI
+
+# Bestämmer när vår workflow ska köras.
+on:
+  push:
+    branches: [main, dev, ci/github-actions]
+  pull_request:
+    branches: [main, dev]
+
+# Ger workflowen läsbehörighet till repot.
+permissions:
+  contents: read
+
+jobs:
+
+  # Security
+ 
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Söker efter hemligheter i repot.
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  # --------------------------------
+  # Build
+  # --------------------------------
+
+  build:
+    name: Build
+    needs: security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      # Kontrollerar beroenden efter kända sårbarheter.
+      - name: Dependency gate
+        run: |
+          dotnet list package --vulnerable --include-transitive > audit.log
+          cat audit.log
+
+          if grep -Ei 'High|Critical' audit.log; then
+            echo "High or Critical vulnerability found."
+            exit 1
+          fi
+
+      # Bygger applikationen med statisk kodanalys.
+      - name: Build and analyze
+        run: dotnet build --no-restore -p:EnableNETAnalyzers=true
+
+  # ------------------------------------
+  # Unit Tests
+  # -------------------------------------
+
+  unit-tests:
+    name: Unit Tests
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Kör tester och skapar en testrapport.
+      - name: Run unit tests
+        run: |
+          dotnet test SimpleAuctions.Tests/SimpleAuctions.Tests.csproj \
+            --logger "trx;LogFileName=unit.trx" \
+            --results-directory "$RUNNER_TEMP"
+
+      # Sparar testresultaten i GitHub Actions.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-unit-tests
+          path: ${{ runner.temp }}/unit.trx
+          retention-days: 30
+
+  # ------------------------------------
+  # Integration Tests
+  # ----------------------------
+
+  integration-tests:
+    name: Integration Tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.4
+
+        env:
+          MYSQL_ROOT_PASSWORD: testpassword
+          MYSQL_DATABASE: user05_test
+          MYSQL_USER: user05
+          MYSQL_PASSWORD: testpassword
+
+        ports:
+          - 3306:3306
+
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Skapar tabellerna i den tillfälliga testdatabasen.
+      - name: Initialize test database
+        run: |
+          docker exec -i ${{ job.services.mysql.id }} \
+            mysql -u root -ptestpassword \
+            < "Database/user05_test script.sql"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Kör integrationstester mot testdatabasen.
+      - name: Run integration tests
+        env:
+          SIMPLE_AUCTION_TEST_CONNECTION_STRING: "Server=127.0.0.1;Port=3306;Database=user05_test;User=user05;Password=testpassword;"
+        run: |
+          dotnet test SimpleAuctions.IntegrationTests/SimpleAuctions.IntegrationTests.csproj \
+            --logger "trx;LogFileName=integration.trx" \
+            --results-directory "$RUNNER_TEMP"
+
+      # Sparar integrationstesternas resultat.
+      - name: Upload integration test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-integration-tests
+          path: ${{ runner.temp }}/integration.trx
+          retention-days: 30
+
+  # -----------------------------------------------
+  # API Tests
+  # -----------------------------------------------
+
+  api-tests:
+    name: API Tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.4
+
+        env:
+          MYSQL_ROOT_PASSWORD: testpassword
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: simple_auctions
+
+        ports:
+          - 3306:3306
+
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Skapar databastabellerna.
+      - name: Initialize database
+        run: |
+          docker exec -i ${{ job.services.mysql.id }} \
+            mysql -u root -ptestpassword simple_auctions \
+            < Database/script.sql
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore SimpleAuctions/SimpleAuctions.csproj
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install Newman
+        run: npm install -g newman@6
+
+      # Startar API:et med testdatabasen.
+      - name: Start REST API
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ConnectionStrings__AuctionDatabase: "Server=127.0.0.1;Port=3306;Database=simple_auctions;User=root;Password=testpassword;"
+        run: |
+          dotnet run --project SimpleAuctions/SimpleAuctions.csproj \
+            --no-restore \
+            --no-launch-profile \
+            --urls http://localhost:5000 > api.log 2>&1 &
+          
+      # Kontrollerar att API:et är redo.
+      - name: Wait for REST API
+        run: |
+          for i in {1..30}; do
+            if curl --silent --fail --max-time 2 http://localhost:5000/; then
+              echo "API is ready"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "API failed to start"
+          cat api.log
+          exit 1
+
+      # Kör API-tester för auktioner.
+      - name: Run auction API tests
+        run: newman run "postman/AuctionsTests Func.postman_collection.json" --reporters cli,junit --reporter-junit-export auctions.xml
+
+      - name: Run bid API tests
+        run: newman run "postman/Bid Tests.postman_collection.json" --reporters cli,junit --reporter-junit-export bids.xml
+
+      # Visar API-loggar om något misslyckas.
+      - name: Print API logs on failure
+        if: failure()
+        run: |
+          if [ -f api.log ]; then
+            cat api.log
+          fi
+
+      # Sparar API-testresultaten.
+      - name: Upload API test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-api-tests
+          path: |
+            auctions.xml
+            bids.xml
+          retention-days: 30
+  # ----------------
+  # Report
+  # ----------------
+
+  report:
+    name: Report
+    needs: [security, build, unit-tests, integration-tests, api-tests]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      # Sammanställer resultat från tidigare jobb.
+      - name: Show job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+
+  # --------------------------------
+  # Deployment
+  # --------------------------------
+
+  deploy:
+    needs: [security, build, unit-tests, integration-tests, api-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    secrets:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
